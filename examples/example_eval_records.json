@@ -1,0 +1,54 @@
+[
+  {
+    "id": "crack_0001",
+    "detection_score": 1.0,
+    "gold_slots": [
+      "damage_present:true",
+      "damage_type:crack",
+      "component_material:concrete",
+      "severity:moderate"
+    ],
+    "pred_slots": [
+      "damage_present:true",
+      "damage_type:crack",
+      "component_material:concrete",
+      "location:center"
+    ],
+    "num_claims": 5,
+    "num_unsupported_claims": 1,
+    "reasoning_score_0_to_2": 2
+  },
+  {
+    "id": "spalling_0002",
+    "detection_score": 1.0,
+    "gold_slots": [
+      "damage_present:true",
+      "damage_type:spalling",
+      "component_material:concrete",
+      "extent:local",
+      "severity:severe"
+    ],
+    "pred_slots": [
+      "damage_present:true",
+      "damage_type:spalling",
+      "severity:severe"
+    ],
+    "num_claims": 4,
+    "num_unsupported_claims": 0,
+    "reasoning_score_0_to_2": 1
+  },
+  {
+    "id": "no_damage_0003",
+    "detection_score": 0.0,
+    "gold_slots": [
+      "damage_present:false"
+    ],
+    "pred_slots": [
+      "damage_present:true",
+      "damage_type:crack"
+    ],
+    "num_claims": 3,
+    "num_unsupported_claims": 2,
+    "reasoning_score_0_to_2": 0
+  }
+]

@@ -1,0 +1,17 @@
+{
+  "id": "example_0001",
+  "images": [
+    "images/example_damage.jpg",
+    "images/example_segmentation_prior.png"
+  ],
+  "messages": [
+    {
+      "role": "user",
+      "content": "<image><image> Please identify the structural damage and explain the visible evidence."
+    },
+    {
+      "role": "assistant",
+      "content": "The image shows a visible crack on the concrete surface. The crack appears elongated and localized. The segmentation prior highlights the likely damaged region, so the report focuses on this area and avoids unsupported claims about hidden internal damage."
+    }
+  ]
+}

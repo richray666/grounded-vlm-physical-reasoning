@@ -1,0 +1,41 @@
+# Private data and generated artifacts
+data/
+datasets/
+images/
+raw/
+outputs/
+logs/
+wandb/
+checkpoints/
+weights/
+models/
+
+# Large model and dataset files
+*.pt
+*.pth
+*.ckpt
+*.safetensors
+*.bin
+*.onnx
+*.jsonl
+*.parquet
+*.arrow
+*.h5
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.venv/
+venv/
+
+# OS and editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
