@@ -1,5 +1,14 @@
 # Grounded Physical Reasoning for Multimodal LLMs
 
+> Research engineering for grounded multimodal reasoning with Qwen3-VL,
+> parameter-efficient SFT, verifier diagnostics, and reproducible GRPO.
+
+**Status:** Research in progress
+
+**Current evidence level:** Engineering validation and internal evaluation
+
+**Formal multi-seed PVR / paper claim:** Not yet available
+
 **面向多模态大模型的证据接地与物理推理**——以结构损伤诊断为物理约束测试场,研究如何通过后训练让视觉-语言模型产出"有视觉证据支撑、物理上自洽、低幻觉"的诊断推理,而非泛泛的图像描述。
 
 > **核心研究问题:** 多模态基础模型如何通过后训练,使其推理结论做到视觉可验证、物理一致、少幻觉?
@@ -20,10 +29,12 @@
 | 阶段 | 内容 | 状态 |
 | --- | --- | --- |
 | **M0 — 基座迁移 + 单图 SFT 基线** | 将 SDIGLM 式(VisualGLM/SAT)管线迁移到 Qwen3-VL-8B;转换多模态 SFT 数据;LoRA 微调 | ✅ **已完成**(全量数据转换 0 丢样;4 卡服务器训练;类别准确率 **99.05%**) |
-| **M1 — Visual-CoT 双图版(分割先验)** | 原图 + U-Net 分割先验图共同输入,聚焦损伤区域 | ✅ **已完成**(双图重训收敛更快;类别准确率 **97.62%**) |
+| **M1 — Visual-CoT 双图版(分割先验)** | 原图 + U-Net 分割先验图共同输入 | ✅ **已完成**(类别准确率 **97.62%**,未优于 M0) |
 | **类别准确率评估** | 210 张未参与训练的测试图(7 类 × 30),贪心解码 | ✅ **已完成**(详见[初步结果](#初步结果)) |
 | **SDRQ 报告质量评估协议** | 将报告质量拆解为检测 / 完整性 / 正确性 / 忠实性 / 推理五个维度 | 🚧 **设计草案** —— 协议与槽位 schema 迭代中;severity 判据、裁判模型选型、专家标注尚未落地 |
-| **M2 — 奖励引导的后训练(verl)** | 将 SDRQ 维度映射为奖励信号,基于 verl 搭建 RL 训练环境(GRPO 风格) | 📋 **计划中** —— 奖励形式仅有工作草图,**未确定**;verl 环境尚未搭建 |
+| **M2-A — 生产奖励信号就绪** | 修订输出契约,验证真实组内奖励方差与 optimizer update | ✅ **工程验证完成** |
+| **M2-B — 32-step standard-GRPO pilot** | Qwen3-VL-4B + EasyR1/Ray,双 GPU,单种子 | ✅ **Engineering GO**(非正式效果结论) |
+| **M2-C — 多种子 256-step baseline** | 512/64/64 root-disjoint Super-CLEVR schedule | ⛔ **Blocked / 未执行训练** |
 
 ## 初步结果
 
@@ -35,25 +46,55 @@
 | **M0:Qwen3-VL-8B + LoRA SFT(单图)** | **99.05%**(208/210) |
 | **M1:+ Visual-CoT 分割先验(双图)** | **97.62%**(205/210) |
 
-分项数字与评估协议见 [docs/results.md](docs/results.md)。两个关键发现:
+分项数字与评估协议见 [docs/results.md](docs/results.md)。当前观察:
 
-1. **基座迁移本身已显著超越原版**(95.24% → 99.05%);
-2. **类别准确率已接近天花板**:M0 与 M1 仅差 3 张图,属噪声量级,无法在该指标上区分 visual CoT 乃至后续 RL 的价值。
+1. M0 在该 210 张内部留出集上的数值高于原版(95.24% → 99.05%);
+2. M1 比 M0 少正确 3 张,不能声称分割先验提升了类别准确率;
+3. 仅相差 3 张不足以证明分割先验有效或无效,且类别准确率不测量报告质量或物理推理。
 
 因此本项目的主战场转向**描述质量与推理质量**——原 SDIGLM 工作未对此做定量评估。这正是 SDRQ 协议与 M2 奖励设计要解决的问题。
 
-## M2 奖励设计草图(未定稿)
+## M2 工程验证
 
-目前考虑的奖励形式(权重与具体形式均待 M2 阶段消融确定):
+### 生产奖励信号就绪
 
-```text
-R = R_acc
-  + I_acc * (beta * R_ground + gamma * R_phys + delta * R_causal)
-  - lambda * R_hallucination
-  - mu * R_overlong
-```
+原始输出契约下,64 个 generation 的 format/static/overall 接受数为
+`26/0/0`;`fewshot_v1` 后为 `62/8/2`。选定的真实 `n=8` prompt group
+出现 2/8 overall accepts、4 个不同响应和真实组内奖励方差。完成 zero-step
+control 与一次真实 optimizer update。
 
-门控项 `I_acc` 的设计意图:只有核心损伤判断正确时,才释放接地 / 物理 / 因果推理奖励,防止策略靠"流畅地解释一个错误诊断"骗取推理分。该门控是否经得起消融,是 M2 阶段的开放问题。
+这证明工程训练信号可用,不证明方法优于基线。
+
+### 单种子 32-step standard-GRPO pilot
+
+在 Super-CLEVR 上基于 Qwen3-VL-4B + EasyR1/Ray 完成:
+
+- 32 个 registered optimizer steps,其中 12/32 actionable;
+- checkpoint `0/1/4/8/16/32`;
+- step 16 全状态恢复,下一步准确从 step 17 开始;
+- 1,328/1,328 条在线 generation 离线精确回放;
+- step 32 format 155/160(0.96875)。
+
+改善集中在 `probe_validation`。冻结的 `model_selection` 未改善:
+
+| Frozen slice / metric | Start | End |
+| --- | ---: | ---: |
+| `probe_validation` overall accepts | 3 | 13 |
+| `probe_validation` static accepts | 8 | 25 |
+| `model_selection` overall accepts | 0 | 0 |
+| `model_selection` accuracy | 72/80 | 69/80 |
+| `model_selection` format | 79/80 | 75/80 |
+| `model_selection` static | 1/80 | 0/80 |
+
+因此该 pilot 只登记为 **engineering GO**,不能写成“GRPO 提升了泛化或
+推理能力”。
+
+### 多种子 baseline(阻塞/未执行)
+
+已完成 640 个 Super-CLEVR root 的哈希验证与物化,并冻结
+`512 policy_train / 64 probe_validation / 64 model_selection` 的
+root-disjoint schedule。seeds 43/44/45、每 seed 256 steps 与正式 PVR
+对照仍是预注册计划,当前训练因资源策略门禁处于 blocked 状态。
 
 ## 仓库结构
 
@@ -99,11 +140,30 @@ pytest
 
 ## 本仓库不包含的内容
 
-私有数据集与图像、模型权重与 checkpoint、服务器相关启动脚本、未发表的合作方材料。
+私有数据集与图像、模型权重与 checkpoint、原始服务器日志与操作控制器、
+服务器地址和授权记录、未发表的合作方材料。
+
+GRPO 数据为经过核验的聚合工程证据;在研究协议完成前,操作性训练材料保持私有。
+
+## 结论边界
+
+本仓库当前展示的是研究工程进展。测试、smoke run、checkpoint 恢复和精确
+回放本身不能建立科学有效性。当前明确**不声称**:
+
+- GRPO 或 PVR 优于既有 baseline;
+- 多种子稳健性;
+- 跨数据集或结构损伤泛化;
+- 正式 PVR 有效性;
+- 论文级统计显著性。
+
+```text
+LOCAL_ENGINEERING_VALIDATION_ONLY
+NO_GO_FOR_FORMAL_PVR_OR_PAPER_CLAIMS
+```
 
 ## 作者
 
-**Zizheng Rui** — 2023212969@stu.hit.edu.cn · Harbin Institute of Technology
+**Zizheng Rui** · Harbin Institute of Technology · [@richray666](https://github.com/richray666)
 
 ## 许可证
 

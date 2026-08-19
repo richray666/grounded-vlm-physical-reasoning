@@ -57,13 +57,13 @@
 | 剥落露筋 | 96.7% (29/30) | 90.0% (27/30) |
 | 无缺陷 | 100.0% (30/30) | 100.0% (30/30) |
 
-**关键发现:**
+**观察与边界:**
 
-1. **基座迁移本身已显著超越原版**(95.24% → 99.05%)。
-2. **类别准确率已接近天花板**:M0 与 M1 总体仅差 3 张图,属噪声量级。
-   该指标无法区分 visual CoT 乃至后续 RL 的价值 —— 项目主战场因此转向
-   **描述质量与推理质量**(原 SDIGLM 工作未做此项定量评估),由 SDRQ
-   协议与 M2 奖励设计承接。
+1. M0 在该 210 张内部留出集上的数值高于原版(95.24% → 99.05%),
+   但这不等同于跨数据集泛化。
+2. M1 比 M0 少正确 3 张,不能声称分割先验提升了类别准确率。
+3. 仅相差 3 张不足以证明分割先验有效或无效;类别准确率也不测量
+   描述质量、证据忠实性或物理推理。
 
 ## 真实输出样例与失败案例
 
@@ -118,9 +118,80 @@
 - 草案打分代码在 `src/sdrq/`,便于阅读与自查;**尚无任何 benchmark
   数字**,因为协议与评测集均未定稿。
 
-## 计划中:M2 奖励引导的后训练
+## 已完成:生产奖励信号就绪(工程验证)
 
-- 确定奖励形式(README 中的门控草图是工作假设,权重与门控均待消融);
-- 基于 **verl** 搭建 RL 训练环境(GRPO 风格),奖励项复用 SDRQ 维度
-  (eval = reward 闭环);
-- 训练后按 SDRQ 对比 M1 vs M2,验证 RL 对描述/推理质量的提升。
+原始输出契约下,64 个 generation 的统计为:
+
+| Contract | Format | Static | Overall |
+| --- | ---: | ---: | ---: |
+| Original | 26/64 | 0/64 | 0/64 |
+| `fewshot_v1` | 62/64 | 8/64 | 2/64 |
+
+在选定的真实 `n=8` prompt group 中,出现 2/8 overall accepts、4 个不同响应
+和真实组内奖励方差。完成 zero-step control 与一次真实 optimizer update,
+记录的梯度范数为 2.75787。
+
+这证明生产格式链能够产生工程训练信号,不证明方法优于基线。
+
+## 已完成:单种子 32-step standard-GRPO pilot
+
+### Engineering evidence
+
+- Qwen3-VL-4B + EasyR1/Ray,双 GPU;
+- 32 registered optimizer steps;
+- checkpoint `0/1/4/8/16/32`;
+- step 16 全状态停止/恢复,下一步准确从 step 17 开始;
+- 1,328/1,328 generation records 离线精确回放;
+- 12/32 steps actionable,最后 8 steps 均保留信号;
+- step 32 format:155/160(0.96875)。
+
+### Frozen-slice results
+
+| Slice / metric | Start | End | Result |
+| --- | ---: | ---: | --- |
+| `probe_validation` overall accepts | 3 | 13 | Increased |
+| `probe_validation` static accepts | 8 | 25 | Increased |
+| `model_selection` overall accepts | 0 | 0 | No change |
+| `model_selection` accuracy | 72/80 (0.9000) | 69/80 (0.8625) | Decreased |
+| `model_selection` format | 79/80 (0.9875) | 75/80 (0.9375) | Decreased |
+| `model_selection` static | 1/80 (0.0125) | 0/80 (0.0000) | Decreased |
+
+### Decision
+
+该 pilot 登记为 **engineering GO**:训练链、信号、恢复和回放均通过工程验证。
+但改善集中于 probe,冻结的 model-selection 未改善且部分指标回落。因此不能写:
+
+- GRPO 提升了泛化;
+- 推理能力获得稳定增益;
+- 已完成正式 PVR 对照;
+- 已形成论文级结果。
+
+## 多种子 256-step baseline(数据已物化,训练阻塞)
+
+### 已完成的数据物化
+
+- 官方 Super-CLEVR questions/images 已完成哈希验证;
+- 640 roots / 640 questions / 640 images 已物化;
+- 冻结 `512 policy_train / 64 probe_validation / 64 model_selection`;
+- 三个 split root-disjoint;
+- 数据物化阶段没有启动 GPU 或训练。
+
+### 未完成
+
+- seeds 43/44/45;
+- 每 seed 256 registered steps;
+- step 128 -> 129 恢复;
+- 多种子统计、正式 PVR 对照和论文结论。
+
+当前训练为 **blocked / not executed**,等待资源策略门禁解决。上面的 seed、step
+与 generation 规模是预注册计划,不是已完成结果。
+
+## 公开证据边界
+
+```text
+LOCAL_ENGINEERING_VALIDATION_ONLY
+NO_GO_FOR_FORMAL_PVR_OR_PAPER_CLAIMS
+```
+
+本仓库的公开结果用于展示可复核的研究工程进展,不替代完成的多种子实验、
+冻结对照、统计检验或论文审稿证据。
