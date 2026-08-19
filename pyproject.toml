@@ -9,7 +9,7 @@ description = "SDRQ: evaluation metrics and gated reward design for grounded phy
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
-authors = [{ name = "Zizheng Rui", email = "2023212969@stu.hit.edu.cn" }]
+authors = [{ name = "Zizheng Rui" }]
 
 [project.optional-dependencies]
 dev = ["pytest>=7"]
